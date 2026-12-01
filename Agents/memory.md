@@ -62,6 +62,24 @@ Status terakhir diperiksa pada **2026-12-01**:
 > - **Dampak DB/API/UI:** ...
 > - **Verifikasi & QA:** ...
 
+### [2026-12-01] — Penyeragaman Pola Route Audit menjadi `/audit/[role]/dashboard`
+- **Ringkasan:** Memindahkan seluruh rute Audit ke bawah prefix `/audit/` (`/audit/admin/dashboard`, `/audit/admin/users`, `/audit/admin/groups`, `/audit/auditor/dashboard`, `/audit/auditee/dashboard`, `/audit/pimpinan/dashboard`), menambahkan rute dinamis `/audit/[role]/dashboard` untuk role baru yang ditambahkan dari menu Groups, memperbarui proteksi RBAC di `proxy.ts`, memperbarui navigasi sidebar & `seed.mjs`, serta memperbarui `default_route` role bawaan di database `spmi_stmik_time`.
+- **File Terkait:**
+  - `frontend/src/app/(portal)/audit/` (`admin/dashboard/page.tsx`, `admin/users/page.tsx`, `admin/groups/page.tsx`, `auditor/dashboard/page.tsx`, `auditee/dashboard/page.tsx`, `pimpinan/dashboard/page.tsx`, `[role]/dashboard/page.tsx`)
+  - `frontend/src/proxy.ts`, `frontend/src/config/navigation.ts`, `frontend/src/components/layout/PortalSidebar.tsx`, `frontend/src/components/admin/GroupsManager.tsx`, `frontend/src/schemas/admin.schema.ts`
+  - `backend/database/seed.mjs`
+- **Dampak DB/API/UI:** Seluruh halaman Audit kini memakai pola `/audit/[role]/...` sejajar dengan `/survey/admin/dashboard`; `ADMIN_SPMI` di tabel `roles` diperbarui ke `/audit/admin/dashboard`; akun Survey diblokir mengakses `/audit/*`.
+- **Verifikasi & QA:** `npm.cmd run typecheck`, `npm.cmd run lint`, dan `npm.cmd run build` kedua workspace lulus `0` error.
+
+### [2026-12-01] — Routing Dinamis Survey Administrator ke `/survey/admin/dashboard`
+- **Ringkasan:** Memperbarui `survey-auth.service.ts` untuk men-decode payload JWT kampus (`token` → `upn`, `groups`); jika `groups` kampus memuat `"administrator"`, pengguna diarahkan ke `/survey/admin/dashboard` dengan group `["SURVEY", "SURVEY_ADMIN"]` dan tampilan layout Portal SIPATUH yang identik dengan Dashboard Admin Audit.
+- **File Terkait:**
+  - `backend/src/services/survey-auth.service.ts`
+  - `frontend/src/proxy.ts`, `frontend/src/config/navigation.ts`, `frontend/src/components/layout/PortalSidebar.tsx`
+  - `frontend/src/app/(portal)/survey/admin/dashboard/page.tsx`
+- **Dampak DB/API/UI:** Login Survey dengan akun ber-group `administrator` masuk ke `/survey/admin/dashboard` (Sidebar + Navbar + Dashboard bersih + Footer); akun Survey non-administrator tetap ke `/survey/dashboard` dan tidak dapat mengakses `/survey/admin/*`.
+- **Verifikasi & QA:** `npm.cmd run typecheck`, `npm.cmd run lint`, dan `npm.cmd run build` kedua workspace lulus `0` error.
+
 ### [2026-12-01] — Security Hardening Sistem Login, Sesi JWT & API Admin
 - **Ringkasan:** Menerapkan 6 lapisan pengamanan hasil audit kode: (1) rate limiter anti brute-force (`429` + `Retry-After`) pada `/api/auth/login` dan `/api/auth/login/survey`, (2) revokasi sesi JWT instan via kolom `token_version` di tabel `users` (`002_security_hardening.sql`) yang otomatis naik saat logout/ubah password/ubah akun lain serta divalidasi langsung terhadap DB pada `/api/auth/me` & `requireAdminSession`, (3) dummy `bcrypt` constant-time check untuk mencegah timing user enumeration, (4) penghapusan `token` mentah dari JSON response body (penuh lewat `HttpOnly` cookie `sipatuh_token`), (5) pengiriman kredensial Survey via `POST` JSON body saja (tidak lewat URL query string), dan (6) HTTP Security Headers (`X-Frame-Options`, `X-Content-Type-Options`, `Referrer-Policy`, `Permissions-Policy`), validasi `Origin` anti-CSRF, serta batas `LIMIT 200` pada list admin.
 - **File Terkait:**

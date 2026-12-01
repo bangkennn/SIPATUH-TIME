@@ -32,28 +32,28 @@ const SEED_ROLES = [
   {
     code: "ADMIN_SPMI",
     name: "Administrator SPMI",
-    default_route: "/admin/dashboard",
+    default_route: "/audit/admin/dashboard",
     description:
       "Pengelola utama sistem SIPATUH, master role, pengguna, dan standar mutu.",
   },
   {
     code: "AUDITOR",
     name: "Auditor Internal",
-    default_route: "/auditor/dashboard",
+    default_route: "/audit/auditor/dashboard",
     description:
       "Pelaksana Audit Mutu Internal (AMI), penilaian temuan, dan verifikasi KTS.",
   },
   {
     code: "AUDITEE",
     name: "Auditee / Unit Kerja",
-    default_route: "/auditee/dashboard",
+    default_route: "/audit/auditee/dashboard",
     description:
       "Pengunggah dokumen evaluasi diri, bukti mutu, dan tindak lanjut temuan AMI.",
   },
   {
     code: "PIMPINAN",
     name: "Pimpinan STMIK TIME",
-    default_route: "/pimpinan/dashboard",
+    default_route: "/audit/pimpinan/dashboard",
     description:
       "Pemantau capaian mutu, ringkasan eksekutif AMI, dan rapat tinjauan manajemen.",
   },

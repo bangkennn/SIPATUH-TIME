@@ -23,7 +23,7 @@ export const groupFormSchema = z.object({
     .max(150, "Default route maksimal 150 karakter.")
     .refine(
       (val) => val.startsWith("/") && !val.startsWith("//"),
-      "Default route harus diawali '/' (contoh: /dekan/dashboard)."
+      "Default route harus diawali '/' (contoh: /audit/dekan/dashboard)."
     ),
   description: z.string().trim().max(255, "Deskripsi maksimal 255 karakter."),
   isActive: z.boolean(),

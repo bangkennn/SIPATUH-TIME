@@ -1,6 +1,6 @@
 import { DashboardPlaceholder } from "@/components/dashboard/DashboardPlaceholder";
 
-export default function AuditeeDashboardPage() {
+export default function AuditAuditeeDashboardPage() {
   return (
     <DashboardPlaceholder
       title="Dashboard"

@@ -2,10 +2,11 @@ import { NextRequest, NextResponse } from "next/server";
 import { AUTH_COOKIE_NAME, verifySessionCookie } from "@/lib/jwt-edge";
 
 const ROLE_ROUTE_RULES: Array<{ prefix: string; requiredGroup: string }> = [
-  { prefix: "/admin", requiredGroup: "ADMIN_SPMI" },
-  { prefix: "/auditor", requiredGroup: "AUDITOR" },
-  { prefix: "/auditee", requiredGroup: "AUDITEE" },
-  { prefix: "/pimpinan", requiredGroup: "PIMPINAN" },
+  { prefix: "/audit/admin", requiredGroup: "ADMIN_SPMI" },
+  { prefix: "/audit/auditor", requiredGroup: "AUDITOR" },
+  { prefix: "/audit/auditee", requiredGroup: "AUDITEE" },
+  { prefix: "/audit/pimpinan", requiredGroup: "PIMPINAN" },
+  { prefix: "/survey/admin", requiredGroup: "SURVEY_ADMIN" },
   { prefix: "/survey", requiredGroup: "SURVEY" },
 ];
 
@@ -45,6 +46,14 @@ export async function proxy(request: NextRequest) {
 
   if (!session) {
     return NextResponse.redirect(new URL("/login", request.url));
+  }
+
+  if (
+    (pathname === "/audit" || pathname.startsWith("/audit/")) &&
+    session.sub.startsWith("survey:")
+  ) {
+    const fallback = getSafeRedirectPath(session.redirectTo);
+    return NextResponse.redirect(new URL(fallback, request.url));
   }
 
   const matchedRule = ROLE_ROUTE_RULES.find(

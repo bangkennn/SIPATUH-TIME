@@ -334,7 +334,7 @@ export function GroupsManager() {
             </label>
             <Input
               id="group-route"
-              placeholder="Contoh: /dekan/dashboard"
+              placeholder="Contoh: /audit/dekan/dashboard"
               hasError={Boolean(form.formState.errors.defaultRoute)}
               {...form.register("defaultRoute")}
             />

@@ -93,10 +93,11 @@ export function PortalSidebar() {
 
   const inferredRole = React.useMemo(() => {
     if (activeRole) return activeRole;
-    if (pathname.startsWith("/admin")) return "ADMIN_SPMI";
-    if (pathname.startsWith("/auditor")) return "AUDITOR";
-    if (pathname.startsWith("/auditee")) return "AUDITEE";
-    if (pathname.startsWith("/pimpinan")) return "PIMPINAN";
+    if (pathname.startsWith("/survey/admin")) return "SURVEY_ADMIN";
+    if (pathname.startsWith("/audit/admin")) return "ADMIN_SPMI";
+    if (pathname.startsWith("/audit/auditor")) return "AUDITOR";
+    if (pathname.startsWith("/audit/auditee")) return "AUDITEE";
+    if (pathname.startsWith("/audit/pimpinan")) return "PIMPINAN";
     return null;
   }, [activeRole, pathname]);
 

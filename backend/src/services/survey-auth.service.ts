@@ -53,6 +53,27 @@ function asRecord(value: unknown): Record<string, unknown> | null {
   return null;
 }
 
+function decodeJwtPayloadUnsafe(token: unknown): Record<string, unknown> | null {
+  if (typeof token !== "string") return null;
+  const parts = token.split(".");
+  if (parts.length !== 3) return null;
+  try {
+    const jsonText = Buffer.from(parts[1], "base64url").toString("utf8");
+    const parsed: unknown = JSON.parse(jsonText);
+    return asRecord(parsed);
+  } catch {
+    return null;
+  }
+}
+
+function extractStringArray(value: unknown): string[] {
+  if (!Array.isArray(value)) return [];
+  return value
+    .filter((item): item is string => typeof item === "string")
+    .map((item) => item.trim())
+    .filter((item) => item.length > 0);
+}
+
 async function fetchWithTimeout(
   url: string,
   init: RequestInit
@@ -134,7 +155,11 @@ export async function loginSurveyViaCampusApi(
     throw new AuthServiceError(campusMessage, status);
   }
 
-  const sources = [userJson, dataJson, rootJson];
+  const campusJwtPayload =
+    decodeJwtPayloadUnsafe(rootJson?.token) ??
+    decodeJwtPayloadUnsafe(dataJson?.token);
+
+  const sources = [userJson, dataJson, campusJwtPayload, rootJson];
   const fullName =
     pickString(sources, [
       "nama",
@@ -144,20 +169,41 @@ export async function loginSurveyViaCampusApi(
       "name",
       "nama_mahasiswa",
       "nama_dosen",
+      "upn",
     ]) || input.identifier;
 
   const username =
-    pickString(sources, ["username", "nim", "nidn", "user"]) || input.identifier;
+    pickString(sources, ["upn", "username", "nim", "nidn", "user"]) ||
+    input.identifier;
   const nidn = pickString(sources, ["nidn", "nim", "nip"]);
   const email = pickString(sources, ["email"]);
 
-  const surveyRole: RoleGroup = {
-    id: 0,
-    code: "SURVEY",
-    name: "Responden Survey",
-    defaultRoute: "/survey/dashboard",
-    isPrimary: true,
-  };
+  const campusGroups = extractStringArray(
+    campusJwtPayload?.groups ?? rootJson?.groups ?? dataJson?.groups
+  );
+  const isCampusAdministrator = campusGroups.some(
+    (group) => group.toLowerCase() === "administrator"
+  );
+
+  const primaryRole: RoleGroup = isCampusAdministrator
+    ? {
+        id: 0,
+        code: "SURVEY_ADMIN",
+        name: "Administrator Survey",
+        defaultRoute: "/survey/admin/dashboard",
+        isPrimary: true,
+      }
+    : {
+        id: 0,
+        code: "SURVEY",
+        name: "Responden Survey",
+        defaultRoute: "/survey/dashboard",
+        isPrimary: true,
+      };
+
+  const groups = isCampusAdministrator ? ["SURVEY", "SURVEY_ADMIN"] : ["SURVEY"];
+  const activeRole = primaryRole.code;
+  const redirectTo = primaryRole.defaultRoute;
 
   const expiresInSeconds = input.rememberMe
     ? REMEMBER_ME_TOKEN_TTL_SECONDS
@@ -170,10 +216,10 @@ export async function loginSurveyViaCampusApi(
       nidn,
       name: fullName,
       email,
-      groups: ["SURVEY"],
-      roles: [surveyRole],
-      activeRole: "SURVEY",
-      redirectTo: "/survey/dashboard",
+      groups,
+      roles: [primaryRole],
+      activeRole,
+      redirectTo,
     },
     expiresInSeconds
   );
@@ -189,9 +235,9 @@ export async function loginSurveyViaCampusApi(
       fullName,
       email,
     },
-    groups: ["SURVEY"],
-    roles: [surveyRole],
-    activeRole: "SURVEY",
-    redirectTo: "/survey/dashboard",
+    groups,
+    roles: [primaryRole],
+    activeRole,
+    redirectTo,
   };
 }
