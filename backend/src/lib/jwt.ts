@@ -1,6 +1,7 @@
 import { SignJWT, jwtVerify, type JWTPayload } from "jose";
 
 export const AUTH_COOKIE_NAME = "sipatuh_token";
+export const CAMPUS_TOKEN_COOKIE_NAME = "sipatuh_campus_token";
 
 export interface RoleGroup {
   id: number;

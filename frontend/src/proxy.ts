@@ -73,7 +73,30 @@ export async function proxy(request: NextRequest) {
 
     if (!hasRequiredGroup && !hasMatchingDynamicRoute) {
       const fallback = getSafeRedirectPath(session.redirectTo);
-      return NextResponse.redirect(new URL(fallback, request.url));
+      if (fallback !== pathname) {
+        return NextResponse.redirect(new URL(fallback, request.url));
+      }
+    }
+  }
+
+  // Proteksi ketat per role kampus pada rute /survey/[role]/*
+  if (pathname === "/survey" || pathname === "/survey/dashboard") {
+    const target = getSafeRedirectPath(session.redirectTo);
+    if (target !== pathname) {
+      return NextResponse.redirect(new URL(target, request.url));
+    }
+  } else if (pathname.startsWith("/survey/")) {
+    const roleSegment = pathname.split("/")[2]?.toLowerCase() ?? "";
+    if (roleSegment && roleSegment !== "admin" && roleSegment !== "dashboard") {
+      const lowerGroups = new Set(
+        session.groups.map((g) => g.trim().toLowerCase())
+      );
+      if (!lowerGroups.has(roleSegment)) {
+        const fallback = getSafeRedirectPath(session.redirectTo);
+        if (fallback !== pathname) {
+          return NextResponse.redirect(new URL(fallback, request.url));
+        }
+      }
     }
   }
 

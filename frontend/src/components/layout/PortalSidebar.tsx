@@ -94,6 +94,7 @@ export function PortalSidebar() {
   const inferredRole = React.useMemo(() => {
     if (activeRole) return activeRole;
     if (pathname.startsWith("/survey/admin")) return "SURVEY_ADMIN";
+    if (pathname.startsWith("/survey/")) return "SURVEY";
     if (pathname.startsWith("/audit/admin")) return "ADMIN_SPMI";
     if (pathname.startsWith("/audit/auditor")) return "AUDITOR";
     if (pathname.startsWith("/audit/auditee")) return "AUDITEE";
@@ -101,13 +102,22 @@ export function PortalSidebar() {
     return null;
   }, [activeRole, pathname]);
 
+  const inferredFallbackRoute = React.useMemo(() => {
+    if (redirectTo) return redirectTo;
+    if (pathname.startsWith("/survey/") && !pathname.startsWith("/survey/admin")) {
+      const seg = pathname.split("/")[2];
+      if (seg && seg !== "dashboard") return `/survey/${seg}/dashboard`;
+    }
+    return "/dashboard";
+  }, [redirectTo, pathname]);
+
   const categories = React.useMemo(
     () =>
       filterNavigation(
-        getNavigationByRole(inferredRole, groups, redirectTo ?? "/dashboard"),
+        getNavigationByRole(inferredRole, groups, inferredFallbackRoute),
         sidebarSearch
       ),
-    [inferredRole, groups, redirectTo, sidebarSearch]
+    [inferredRole, groups, inferredFallbackRoute, sidebarSearch]
   );
 
   const handlePlannedClick = (label: string, locked?: boolean) => {

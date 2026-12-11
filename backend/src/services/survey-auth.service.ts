@@ -6,6 +6,54 @@ const DEFAULT_TOKEN_TTL_SECONDS = 60 * 60 * 8; // 8 jam
 const REMEMBER_ME_TOKEN_TTL_SECONDS = 60 * 60 * 24 * 7; // 7 hari
 const CAMPUS_TIMEOUT_MS = 12000;
 
+interface DevSurveyAccount {
+  username: string;
+  fullName: string;
+  nidn: string | null;
+  email: string;
+  role: string;
+}
+
+const DEV_SURVEY_ACCOUNTS: Record<string, DevSurveyAccount> = {
+  "dev.dosen": {
+    username: "dev.dosen",
+    fullName: "Dosen Uji Lokal",
+    nidn: "0199000001",
+    email: "dev.dosen@stmik-time.local",
+    role: "dosen",
+  },
+  "dev.mahasiswa": {
+    username: "dev.mahasiswa",
+    fullName: "Mahasiswa Uji Lokal",
+    nidn: null,
+    email: "dev.mahasiswa@stmik-time.local",
+    role: "mahasiswa",
+  },
+  "dev.prodi": {
+    username: "dev.prodi",
+    fullName: "Prodi Uji Lokal",
+    nidn: null,
+    email: "dev.prodi@stmik-time.local",
+    role: "prodi",
+  },
+  "dev.keuangan": {
+    username: "dev.keuangan",
+    fullName: "Keuangan Uji Lokal",
+    nidn: null,
+    email: "dev.keuangan@stmik-time.local",
+    role: "keuangan",
+  },
+  "dev.marketing": {
+    username: "dev.marketing",
+    fullName: "Marketing Uji Lokal",
+    nidn: null,
+    email: "dev.marketing@stmik-time.local",
+    role: "marketing",
+  },
+};
+
+const DEV_SURVEY_PASSWORD = process.env.SURVEY_DEV_PASSWORD || "dev123";
+
 interface ParsedCampusBody {
   rawText: string;
   json: Record<string, unknown> | null;
@@ -74,6 +122,30 @@ function extractStringArray(value: unknown): string[] {
     .filter((item) => item.length > 0);
 }
 
+function toSafeRoleSlug(raw: string): string {
+  const cleaned = raw
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9_-]+/g, "-")
+    .replace(/^-+|-+$/g, "");
+  if (!cleaned || cleaned === "admin" || cleaned === "administrator") {
+    return "umum";
+  }
+  return cleaned;
+}
+
+function formatRoleTitle(slug: string): string {
+  return slug
+    .split(/[-_]+/)
+    .filter(Boolean)
+    .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
+    .join(" ");
+}
+
+export interface SurveyLoginResult extends LoginResult {
+  campusToken: string | null;
+}
+
 async function fetchWithTimeout(
   url: string,
   init: RequestInit
@@ -93,7 +165,70 @@ async function fetchWithTimeout(
 
 export async function loginSurveyViaCampusApi(
   input: LoginRequestInput
-): Promise<LoginResult> {
+): Promise<SurveyLoginResult> {
+  // Akun simulasi lokal khusus development (opt-in ganda, otomatis nonaktif di production)
+  if (
+    process.env.NODE_ENV !== "production" &&
+    process.env.ENABLE_SURVEY_DEV_ACCOUNTS === "true"
+  ) {
+    const devAccount =
+      DEV_SURVEY_ACCOUNTS[input.identifier.trim().toLowerCase()];
+    if (devAccount) {
+      if (input.password !== DEV_SURVEY_PASSWORD) {
+        throw new AuthServiceError(
+          "Kata sandi akun uji lokal tidak valid.",
+          401
+        );
+      }
+
+      const roleSlug = toSafeRoleSlug(devAccount.role);
+      const primaryRole: RoleGroup = {
+        id: 0,
+        code: "SURVEY",
+        name: `Responden ${formatRoleTitle(roleSlug)}`,
+        defaultRoute: `/survey/${roleSlug}/dashboard`,
+        isPrimary: true,
+      };
+      const groups = ["SURVEY", roleSlug];
+      const expiresInSeconds = input.rememberMe
+        ? REMEMBER_ME_TOKEN_TTL_SECONDS
+        : DEFAULT_TOKEN_TTL_SECONDS;
+
+      const token = await signAuthToken(
+        {
+          sub: `survey:${devAccount.username}`,
+          username: devAccount.username,
+          nidn: devAccount.nidn,
+          name: devAccount.fullName,
+          email: devAccount.email,
+          groups,
+          roles: [primaryRole],
+          activeRole: primaryRole.code,
+          redirectTo: primaryRole.defaultRoute,
+        },
+        expiresInSeconds
+      );
+
+      return {
+        token,
+        tokenType: "Bearer",
+        expiresInSeconds,
+        user: {
+          id: 0,
+          nidn: devAccount.nidn,
+          username: devAccount.username,
+          fullName: devAccount.fullName,
+          email: devAccount.email,
+        },
+        groups,
+        roles: [primaryRole],
+        activeRole: primaryRole.code,
+        redirectTo: primaryRole.defaultRoute,
+        campusToken: null,
+      };
+    }
+  }
+
   const baseUrl =
     process.env.CAMPUS_SURVEY_LOGIN_URL ||
     "https://portal.stmik-time.ac.id/rest/api/login/";
@@ -155,9 +290,14 @@ export async function loginSurveyViaCampusApi(
     throw new AuthServiceError(campusMessage, status);
   }
 
-  const campusJwtPayload =
-    decodeJwtPayloadUnsafe(rootJson?.token) ??
-    decodeJwtPayloadUnsafe(dataJson?.token);
+  const rawCampusToken =
+    typeof rootJson?.token === "string"
+      ? rootJson.token.trim()
+      : typeof dataJson?.token === "string"
+        ? dataJson.token.trim()
+        : null;
+
+  const campusJwtPayload = decodeJwtPayloadUnsafe(rawCampusToken);
 
   const sources = [userJson, dataJson, campusJwtPayload, rootJson];
   const fullName =
@@ -181,9 +321,11 @@ export async function loginSurveyViaCampusApi(
   const campusGroups = extractStringArray(
     campusJwtPayload?.groups ?? rootJson?.groups ?? dataJson?.groups
   );
-  const isCampusAdministrator = campusGroups.some(
-    (group) => group.toLowerCase() === "administrator"
+  const normalizedCampusGroups = Array.from(
+    new Set(campusGroups.map((g) => g.toLowerCase()))
   );
+  const isCampusAdministrator = normalizedCampusGroups.includes("administrator");
+  const primaryCampusRole = toSafeRoleSlug(normalizedCampusGroups[0] ?? "umum");
 
   const primaryRole: RoleGroup = isCampusAdministrator
     ? {
@@ -196,12 +338,16 @@ export async function loginSurveyViaCampusApi(
     : {
         id: 0,
         code: "SURVEY",
-        name: "Responden Survey",
-        defaultRoute: "/survey/dashboard",
+        name: `Responden ${formatRoleTitle(primaryCampusRole)}`,
+        defaultRoute: `/survey/${primaryCampusRole}/dashboard`,
         isPrimary: true,
       };
 
-  const groups = isCampusAdministrator ? ["SURVEY", "SURVEY_ADMIN"] : ["SURVEY"];
+  const groups = isCampusAdministrator
+    ? Array.from(new Set(["SURVEY", "SURVEY_ADMIN", ...normalizedCampusGroups]))
+    : Array.from(
+        new Set(["SURVEY", primaryCampusRole, ...normalizedCampusGroups])
+      );
   const activeRole = primaryRole.code;
   const redirectTo = primaryRole.defaultRoute;
 
@@ -239,5 +385,6 @@ export async function loginSurveyViaCampusApi(
     roles: [primaryRole],
     activeRole,
     redirectTo,
+    campusToken: rawCampusToken,
   };
 }

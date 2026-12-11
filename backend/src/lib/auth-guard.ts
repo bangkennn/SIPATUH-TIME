@@ -29,9 +29,15 @@ export function validateMutationOrigin(
   const origin = request.headers.get("origin");
   if (!origin) return null;
 
-  const allowedOrigin = process.env.FRONTEND_ORIGIN || "http://localhost:3000";
+  const configuredOrigins = (
+    process.env.FRONTEND_ORIGIN || "http://localhost:3000"
+  )
+    .split(",")
+    .map((item) => item.trim().replace(/\/+$/, ""))
+    .filter(Boolean);
+
   const allowedSet = new Set([
-    allowedOrigin,
+    ...configuredOrigins,
     "http://127.0.0.1:3000",
     "http://localhost:3000",
     "http://localhost:3001",

@@ -303,7 +303,81 @@ const SURVEY_ADMIN_NAVIGATION: NavCategory[] = [
       },
     ],
   },
+  {
+    id: "form-control",
+    label: "Form Control",
+    items: [
+      {
+        id: "survey-admin-questions",
+        label: "Bank Pertanyaan",
+        icon: "clipboard",
+        href: "/survey/admin/questions",
+      },
+      {
+        id: "survey-admin-surveys",
+        label: "Publikasi Survey",
+        icon: "fileText",
+        href: "/survey/admin/surveys",
+      },
+    ],
+  },
+  {
+    id: "hasil-laporan",
+    label: "Hasil & Laporan",
+    items: [
+      {
+        id: "survey-admin-responses",
+        label: "Hasil Responden",
+        icon: "barChart",
+        href: "/survey/admin/responses",
+      },
+    ],
+  },
 ];
+
+function buildSurveyRespondentNavigation(roleSlug: string): NavCategory[] {
+  const safeSlug = roleSlug.trim().toLowerCase() || "umum";
+  return [
+    {
+      id: "menu-utama",
+      label: "Menu Utama",
+      items: [
+        {
+          id: `survey-${safeSlug}-dashboard`,
+          label: "Dashboard",
+          icon: "dashboard",
+          href: `/survey/${safeSlug}/dashboard`,
+        },
+      ],
+    },
+    {
+      id: "survey-responden",
+      label: "Survey",
+      items: [
+        {
+          id: `survey-${safeSlug}-list`,
+          label: "Daftar Survey",
+          icon: "clipboard",
+          href: `/survey/${safeSlug}/surveys`,
+        },
+      ],
+    },
+  ];
+}
+
+function resolveSurveyRoleSlug(
+  groups: string[],
+  fallbackDashboardRoute: string
+): string {
+  const match = fallbackDashboardRoute.match(/^\/survey\/([^/]+)\//i);
+  if (match && match[1] && match[1].toLowerCase() !== "admin") {
+    return match[1].toLowerCase();
+  }
+  const specific = groups.find(
+    (g) => g !== "SURVEY" && g !== "SURVEY_ADMIN" && g.trim().length > 0
+  );
+  return specific ? specific.trim().toLowerCase() : "umum";
+}
 
 export function getNavigationByRole(
   activeRole: string | null,
@@ -317,6 +391,10 @@ export function getNavigationByRole(
       return ADMIN_NAVIGATION;
     case "SURVEY_ADMIN":
       return SURVEY_ADMIN_NAVIGATION;
+    case "SURVEY":
+      return buildSurveyRespondentNavigation(
+        resolveSurveyRoleSlug(groups, fallbackDashboardRoute)
+      );
     case "AUDITOR":
       return AUDITOR_NAVIGATION;
     case "AUDITEE":

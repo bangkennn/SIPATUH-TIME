@@ -66,6 +66,7 @@ export function PortalNavbar() {
     onSuccess: () => {
       clearSession();
       queryClient.removeQueries({ queryKey: ["auth"] });
+      queryClient.removeQueries({ queryKey: ["survey"] });
       toast.success("Anda telah keluar dari Portal SIPATUH.");
       router.push("/login");
       router.refresh();

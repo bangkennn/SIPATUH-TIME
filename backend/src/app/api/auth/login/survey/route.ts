@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getCorsHeaders, jsonError, jsonOk } from "@/lib/api-response";
 import { validateMutationOrigin } from "@/lib/auth-guard";
-import { AUTH_COOKIE_NAME } from "@/lib/jwt";
+import { AUTH_COOKIE_NAME, CAMPUS_TOKEN_COOKIE_NAME } from "@/lib/jwt";
 import {
   checkLoginRateLimit,
   clearLoginRateLimit,
@@ -80,6 +80,18 @@ export async function POST(request: NextRequest) {
       path: "/",
       maxAge: result.expiresInSeconds,
     });
+
+    if (result.campusToken) {
+      response.cookies.set({
+        name: CAMPUS_TOKEN_COOKIE_NAME,
+        value: result.campusToken,
+        httpOnly: true,
+        sameSite: "lax",
+        secure: process.env.NODE_ENV === "production",
+        path: "/",
+        maxAge: result.expiresInSeconds,
+      });
+    }
 
     return response;
   } catch (err) {

@@ -10,7 +10,15 @@ const securityHeaders = [
   },
 ];
 
+const allowedDevOrigins = (
+  process.env.ALLOWED_DEV_ORIGINS || "192.168.3.144,localhost,127.0.0.1"
+)
+  .split(",")
+  .map((item) => item.trim())
+  .filter(Boolean);
+
 const nextConfig: NextConfig = {
+  allowedDevOrigins,
   async headers() {
     return [
       {

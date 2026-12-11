@@ -1,7 +1,11 @@
 import { NextResponse } from "next/server";
 
 export function getCorsHeaders(): Record<string, string> {
-  const origin = process.env.FRONTEND_ORIGIN || "http://localhost:3000";
+  const configured = (process.env.FRONTEND_ORIGIN || "http://localhost:3000")
+    .split(",")
+    .map((item) => item.trim().replace(/\/+$/, ""))
+    .filter(Boolean);
+  const origin = configured[0] || "http://localhost:3000";
   return {
     "Access-Control-Allow-Origin": origin,
     "Access-Control-Allow-Credentials": "true",
