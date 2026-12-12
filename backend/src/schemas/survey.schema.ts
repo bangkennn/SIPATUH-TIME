@@ -64,6 +64,20 @@ export const surveyFormSchema = z.object({
     .max(100, "Maksimal 100 section per survey.")
     .optional()
     .default([]),
+  targetRoles: z
+    .array(
+      z
+        .string()
+        .trim()
+        .toLowerCase()
+        .min(2, "Kode role minimal 2 karakter.")
+        .max(50, "Kode role maksimal 50 karakter.")
+        .regex(
+          /^[a-z0-9_-]+$/,
+          "Kode role hanya boleh huruf, angka, strip, atau garis bawah."
+        )
+    )
+    .min(1, "Pilih minimal 1 target role penerima survey."),
 });
 
 export type SurveyFormInput = z.infer<typeof surveyFormSchema>;

@@ -62,6 +62,15 @@ Status terakhir diperiksa pada **2026-12-01**:
 > - **Dampak DB/API/UI:** ...
 > - **Verifikasi & QA:** ...
 
+### [2026-12-11] — Pengaturan Target Role Penerima di Tingkat Publikasi Survey (`survey_form_roles`)
+- **Ringkasan:** Menambahkan pengaturan **Target Role Penerima Survey** secara eksplisit pada menu **Publikasi Survey** (`/survey/admin/surveys`) agar Admin dapat menentukan setiap Survey dilempar ke role kampus mana saja: (1) Migrasi non-destruktif `011_survey_form_roles.sql` menambahkan tabel relasi `survey_form_roles (survey_id, role_code)` (FK `ON DELETE CASCADE`) beserta backfill otomatis untuk survey existing, (2) Validasi Zod v4 (`targetRoles` min 1 role) & penyimpanan transaksi ACID di `survey-admin.repository.ts` + guard publikasi `400` bila `targetRoles` kosong di `surveys/[id]/publish/route.ts`, (3) `survey-respondent.repository.ts` menyaring ketat `listPublishedSurveysForRespondent` melalui `INNER JOIN survey_form_roles` serta menolak percobaan submit langsung dari role di luar target survey dengan `403 Forbidden`, dan (4) `SurveyFormsManager.tsx` dilengkapi panel multi-pilih **Target Role Penerima Survey** (+ *Pilih Semua* / *Reset*) berbasis `/api/survey/admin/roles`, kolom badge **Target Role** pada tabel, serta dropdown **Filter Target Role** di toolbar.
+- **File Terkait:**
+  - `backend/database/011_survey_form_roles.sql`
+  - `backend/src/schemas/survey.schema.ts`, `backend/src/repositories/` (`survey-admin.repository.ts`, `survey-respondent.repository.ts`), `backend/src/app/api/survey/admin/surveys/[id]/publish/route.ts`
+  - `frontend/src/schemas/survey.schema.ts`, `frontend/src/services/survey.service.ts`, `frontend/src/components/survey/SurveyFormsManager.tsx`
+- **Dampak DB/API/UI:** 1 Master Section reusable dapat dipakai pada beberapa Survey berbeda tanpa bocor ke role lain; responden hanya melihat dan dapat mengirim jawaban untuk Survey yang menargetkan role-nya.
+- **Verifikasi & QA:** `npm.cmd run build`, `npm.cmd run typecheck`, dan `npm.cmd run lint` pada `@spmi/frontend` & `@spmi/backend` lulus `0` errors dan `0` warnings; audit statis `0` `font-mono`/`dangerouslySetInnerHTML`; migrasi `011_survey_form_roles.sql` diterapkan ke `spmi_stmik_time`; suite E2E QA lokal (10/10 assertion lulus tanpa menyentuh API kampus: penolakan `targetRoles: []` `400`, visibilitas eksklusif `mahasiswa` & tersembunyi untuk `dosen` meski soal bersama, pemblokiran direct submit `dosen` `403 Forbidden`, serta visibilitas langsung setelah `dosen` ditambahkan) seluruhnya lulus dan data uji dibersihkan.
+
 ### [2026-12-10] — Filter Pengecualian Nama Dosen Placeholder (`DOSEN`) pada Section EDOM Berulang per KRS
 - **Ringkasan:** Menambahkan helper `isPlaceholderDosenName()` pada `campus-academic.service.ts` dan menerapkannya pada `getStudentKrsSchedulesForSkema()` agar mata kuliah KRS yang nama dosennya masih placeholder (`DOSEN` / `dosen` / kosong / `-`) atau `idDosen <= 0` otomatis dilewati dari pengulangan penilaian EDOM maupun validasi submit responden.
 - **File Terkait:**

@@ -38,6 +38,13 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
     const existing = await findSurveyFormById(id);
     if (!existing) return jsonError("Survey tidak ditemukan.", 404);
 
+    if (parsed.data.isPublished && existing.targetRoles.length === 0) {
+      return jsonError(
+        "Pilih minimal 1 Target Role penerima survey terlebih dahulu sebelum mempublikasikan.",
+        400
+      );
+    }
+
     if (
       parsed.data.isPublished &&
       (existing.sectionCount === 0 || existing.questionCount === 0)

@@ -207,12 +207,14 @@ export async function listPublishedSurveysForRespondent(
      INNER JOIN survey_categories c ON c.id = q.category_id
      INNER JOIN survey_form_sections sfs ON sfs.category_id = c.id
      INNER JOIN survey_forms sf ON sf.id = sfs.survey_id
+     INNER JOIN survey_form_roles sfr ON sfr.survey_id = sf.id
      INNER JOIN survey_question_roles qr ON qr.question_id = q.id
      WHERE sf.is_published = 1
        AND q.is_active = 1
+       AND sfr.role_code IN (${rolePlaceholders})
        AND qr.role_code IN (${rolePlaceholders})
      ORDER BY sf.id DESC, sfs.sort_order ASC, c.id ASC, q.sort_order ASC, q.id ASC`,
-    respondentRoles
+    [...respondentRoles, ...respondentRoles]
   );
 
   if (questionRows.length === 0) {
@@ -507,6 +509,21 @@ export async function submitRespondentSurvey(params: {
     const campusSkemaKrsId: number | null = sfRows[0].campus_skema_krs_id
       ? Number(sfRows[0].campus_skema_krs_id)
       : null;
+
+    // 1b. Pastikan survey memang ditujukan untuk role responden ini
+    const [allowedFormRoleRows] = await conn.execute<RowDataPacket[]>(
+      `SELECT 1 AS allowed
+       FROM survey_form_roles
+       WHERE survey_id = ? AND role_code IN (${rolePlaceholders})
+       LIMIT 1`,
+      [surveyId, ...respondentRoles]
+    );
+    if (allowedFormRoleRows.length === 0) {
+      throw new SurveySubmissionError(
+        "Survey ini tidak ditujukan untuk role akun Anda.",
+        403
+      );
+    }
 
     // 2. Pastikan belum pernah menjawab survey ini
     const [existingRows] = await conn.execute<RowDataPacket[]>(

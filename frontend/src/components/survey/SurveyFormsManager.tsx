@@ -19,6 +19,7 @@ import {
   Repeat,
   Search,
   Trash2,
+  Users,
   X,
 } from "lucide-react";
 import { toast } from "sonner";
@@ -28,6 +29,7 @@ import { Modal } from "@/components/ui/modal";
 import { getApiErrorMessage } from "@/lib/axios";
 import { cn } from "@/lib/utils";
 import {
+  DEFAULT_SURVEY_ROLES,
   SURVEY_SEMESTER_OPTIONS,
   surveyFormSchema,
   type SurveyFormValues,
@@ -36,6 +38,7 @@ import {
   createSurveyFormRequest,
   deleteSurveyFormRequest,
   listCampusSkemaKrsRequest,
+  listCampusSurveyRolesRequest,
   listSurveyCategoriesRequest,
   listSurveyFormsRequest,
   publishSurveyFormRequest,
@@ -50,6 +53,7 @@ export function SurveyFormsManager() {
   const [statusFilter, setStatusFilter] = React.useState<
     "all" | "published" | "draft"
   >("all");
+  const [roleFilter, setRoleFilter] = React.useState<string>("");
   const [modalOpen, setModalOpen] = React.useState(false);
   const [editingSurvey, setEditingSurvey] = React.useState<SurveyForm | null>(
     null
@@ -74,9 +78,31 @@ export function SurveyFormsManager() {
     staleTime: 5 * 60 * 1000,
   });
 
+  const campusRolesQuery = useQuery({
+    queryKey: ["survey", "admin", "roles"],
+    queryFn: () => listCampusSurveyRolesRequest(),
+    staleTime: 5 * 60 * 1000,
+  });
+
   const surveys = surveysQuery.data ?? [];
   const masterSections = masterSectionsQuery.data ?? [];
   const skemaKrsOptions = skemaKrsQuery.data?.items ?? [];
+  const roleOptions = React.useMemo(() => {
+    const apiRoles = campusRolesQuery.data?.roles;
+    if (apiRoles && apiRoles.length > 0) {
+      return apiRoles.map((r) => ({ code: r.code, label: r.label }));
+    }
+    return DEFAULT_SURVEY_ROLES.map((r) => ({ code: r.code, label: r.label }));
+  }, [campusRolesQuery.data?.roles]);
+
+  const roleLabelMap = React.useMemo(
+    () => new Map(roleOptions.map((r) => [r.code.toLowerCase(), r.label])),
+    [roleOptions]
+  );
+
+  const getRoleLabel = (code: string) =>
+    roleLabelMap.get(code.toLowerCase()) ??
+    code.charAt(0).toUpperCase() + code.slice(1);
 
   const form = useForm<SurveyFormValues>({
     resolver: zodResolver(surveyFormSchema),
@@ -88,6 +114,7 @@ export function SurveyFormsManager() {
       campusSkemaKrsId: null,
       campusSkemaKrsLabel: "",
       sectionIds: [],
+      targetRoles: ["mahasiswa"],
     },
   });
 
@@ -96,6 +123,14 @@ export function SurveyFormsManager() {
       control: form.control,
       name: "sectionIds",
     }) ?? [];
+  const rawWatchedTargetRoles = useWatch({
+    control: form.control,
+    name: "targetRoles",
+  });
+  const watchedTargetRoles = React.useMemo(
+    () => rawWatchedTargetRoles ?? [],
+    [rawWatchedTargetRoles]
+  );
   const watchedSkemaKrsId = useWatch({
     control: form.control,
     name: "campusSkemaKrsId",
@@ -116,6 +151,7 @@ export function SurveyFormsManager() {
       campusSkemaKrsId: null,
       campusSkemaKrsLabel: "",
       sectionIds: [],
+      targetRoles: ["mahasiswa"],
     });
     setModalOpen(true);
   };
@@ -130,8 +166,18 @@ export function SurveyFormsManager() {
       campusSkemaKrsId: sf.campusSkemaKrsId ?? null,
       campusSkemaKrsLabel: sf.campusSkemaKrsLabel ?? "",
       sectionIds: sf.sections.map((s) => s.categoryId),
+      targetRoles: sf.targetRoles.length > 0 ? sf.targetRoles : [],
     });
     setModalOpen(true);
+  };
+
+  const toggleTargetRole = (roleCode: string) => {
+    const normalized = roleCode.toLowerCase();
+    const exists = watchedTargetRoles.includes(normalized);
+    const next = exists
+      ? watchedTargetRoles.filter((r) => r !== normalized)
+      : [...watchedTargetRoles, normalized];
+    form.setValue("targetRoles", next, { shouldValidate: true });
   };
 
   const toggleSection = (categoryId: number) => {
@@ -207,6 +253,7 @@ export function SurveyFormsManager() {
   const filteredSurveys = surveys.filter((sf) => {
     if (statusFilter === "published" && !sf.isPublished) return false;
     if (statusFilter === "draft" && sf.isPublished) return false;
+    if (roleFilter && !sf.targetRoles.includes(roleFilter)) return false;
     const kw = search.trim().toLowerCase();
     if (!kw) return true;
     return (
@@ -214,6 +261,7 @@ export function SurveyFormsManager() {
       (sf.periodLabel ?? "").toLowerCase().includes(kw) ||
       (sf.semester ?? "").toLowerCase().includes(kw) ||
       (sf.description ?? "").toLowerCase().includes(kw) ||
+      sf.targetRoles.some((r) => r.toLowerCase().includes(kw)) ||
       sf.sections.some((s) => s.name.toLowerCase().includes(kw))
     );
   });
@@ -306,15 +354,30 @@ export function SurveyFormsManager() {
             ))}
           </div>
 
-          <div className="w-full sm:max-w-xs">
-            <Input
-              type="search"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Cari judul, periode, atau section..."
-              leftIcon={<Search className="h-4 w-4" />}
-              className="h-9 text-xs"
-            />
+          <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:items-center">
+            <select
+              aria-label="Filter Target Role Survey"
+              value={roleFilter}
+              onChange={(e) => setRoleFilter(e.target.value)}
+              className="h-9 rounded-lg border border-slate-200 bg-white px-3 text-xs font-medium text-slate-700 focus:border-[#0B3B82] focus:outline-none focus:ring-2 focus:ring-[#0B3B82]/15"
+            >
+              <option value="">Semua Target Role</option>
+              {roleOptions.map((r) => (
+                <option key={r.code} value={r.code}>
+                  {r.label}
+                </option>
+              ))}
+            </select>
+            <div className="w-full sm:w-64">
+              <Input
+                type="search"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="Cari judul, periode, role..."
+                leftIcon={<Search className="h-4 w-4" />}
+                className="h-9 text-xs"
+              />
+            </div>
           </div>
         </div>
 
@@ -325,6 +388,7 @@ export function SurveyFormsManager() {
               <tr className="border-b border-slate-100 bg-slate-50/80 text-[11px] font-semibold tracking-wider text-slate-500 uppercase">
                 <th className="w-12 px-5 py-3">No</th>
                 <th className="px-4 py-3">Judul Survey</th>
+                <th className="px-4 py-3">Target Role</th>
                 <th className="px-4 py-3 text-center">Pertanyaan</th>
                 <th className="px-4 py-3 text-center">Responden</th>
                 <th className="px-4 py-3 text-center">Status</th>
@@ -335,7 +399,7 @@ export function SurveyFormsManager() {
               {surveysQuery.isPending ? (
                 <tr>
                   <td
-                    colSpan={6}
+                    colSpan={7}
                     className="px-5 py-10 text-center text-slate-400"
                   >
                     Memuat daftar survey...
@@ -344,7 +408,7 @@ export function SurveyFormsManager() {
               ) : surveysQuery.isError ? (
                 <tr>
                   <td
-                    colSpan={6}
+                    colSpan={7}
                     className="px-5 py-10 text-center text-red-600"
                   >
                     {getApiErrorMessage(
@@ -356,7 +420,7 @@ export function SurveyFormsManager() {
               ) : filteredSurveys.length === 0 ? (
                 <tr>
                   <td
-                    colSpan={6}
+                    colSpan={7}
                     className="px-5 py-12 text-center text-slate-400"
                   >
                     {surveys.length === 0
@@ -398,6 +462,24 @@ export function SurveyFormsManager() {
                           {sf.description}
                         </p>
                       ) : null}
+                    </td>
+                    <td className="px-4 py-3.5">
+                      {sf.targetRoles.length === 0 ? (
+                        <span className="text-[11px] font-medium text-amber-600">
+                          Belum dipilih
+                        </span>
+                      ) : (
+                        <div className="flex flex-wrap gap-1">
+                          {sf.targetRoles.map((roleCode) => (
+                            <span
+                              key={roleCode}
+                              className="inline-flex items-center rounded-md bg-blue-50 px-2 py-0.5 text-[11px] font-semibold text-[#0B3B82] ring-1 ring-blue-100"
+                            >
+                              {getRoleLabel(roleCode)}
+                            </span>
+                          ))}
+                        </div>
+                      )}
                     </td>
                     <td className="px-4 py-3.5 text-center font-semibold text-slate-700">
                       {sf.questionCount}
@@ -526,6 +608,7 @@ export function SurveyFormsManager() {
                 errors.periodLabel?.message ||
                 errors.semester?.message ||
                 errors.description?.message ||
+                errors.targetRoles?.message ||
                 errors.sectionIds?.message ||
                 "Periksa kembali isian form yang ditandai merah.";
               toast.error("Form Survey Belum Valid", {
@@ -640,6 +723,89 @@ export function SurveyFormsManager() {
             {form.formState.errors.description ? (
               <p className="mt-1 text-xs text-red-600">
                 {form.formState.errors.description.message}
+              </p>
+            ) : null}
+          </div>
+
+          {/* TARGET ROLE PENERIMA SURVEY */}
+          <div className="space-y-2.5 rounded-xl border border-slate-200 bg-slate-50/60 p-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-start gap-2">
+                <Users
+                  className="mt-0.5 h-4 w-4 shrink-0 text-[#0B3B82]"
+                  aria-hidden="true"
+                />
+                <div>
+                  <p className="text-xs font-bold text-slate-800">
+                    Target Role Penerima Survey
+                  </p>
+                  <p className="mt-0.5 text-[11px] text-slate-500">
+                    Pilih role mana saja yang akan menerima dan dapat mengisi
+                    survey ini saat dipublikasikan.
+                  </p>
+                </div>
+              </div>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() =>
+                    form.setValue(
+                      "targetRoles",
+                      roleOptions.map((r) => r.code),
+                      { shouldValidate: true }
+                    )
+                  }
+                  className="cursor-pointer text-[11px] font-semibold text-[#0B3B82] hover:underline"
+                >
+                  Pilih Semua
+                </button>
+                <span className="text-slate-300">|</span>
+                <button
+                  type="button"
+                  onClick={() =>
+                    form.setValue("targetRoles", [], { shouldValidate: true })
+                  }
+                  className="cursor-pointer text-[11px] font-medium text-slate-500 hover:text-slate-700 hover:underline"
+                >
+                  Reset
+                </button>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap gap-2">
+              {roleOptions.map((role) => {
+                const selected = watchedTargetRoles.includes(role.code);
+                return (
+                  <button
+                    key={role.code}
+                    type="button"
+                    onClick={() => toggleTargetRole(role.code)}
+                    className={cn(
+                      "inline-flex cursor-pointer items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold transition-colors",
+                      selected
+                        ? "border-[#0B3B82] bg-[#0B3B82] text-white shadow-xs"
+                        : "border-slate-200 bg-white text-slate-600 hover:border-slate-300 hover:bg-slate-50"
+                    )}
+                  >
+                    <span
+                      className={cn(
+                        "flex h-3.5 w-3.5 items-center justify-center rounded border",
+                        selected
+                          ? "border-white/50 bg-white/20 text-white"
+                          : "border-slate-300 bg-white"
+                      )}
+                    >
+                      {selected ? <Check className="h-2.5 w-2.5" /> : null}
+                    </span>
+                    <span>{role.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+
+            {form.formState.errors.targetRoles ? (
+              <p className="text-xs font-medium text-red-600">
+                {form.formState.errors.targetRoles.message}
               </p>
             ) : null}
           </div>

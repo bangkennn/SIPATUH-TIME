@@ -54,6 +54,7 @@ export interface SurveyForm {
   sectionCount: number;
   questionCount: number;
   responseCount: number;
+  targetRoles: string[];
   sections: SurveyFormSectionRef[];
   createdAt: string;
 }

@@ -42,6 +42,17 @@ export const surveyFormSchema = z.object({
   campusSkemaKrsId: z.number().int().positive().nullable(),
   campusSkemaKrsLabel: z.string().trim().max(160),
   sectionIds: z.array(z.number().int().positive()),
+  targetRoles: z
+    .array(
+      z
+        .string()
+        .trim()
+        .toLowerCase()
+        .min(2)
+        .max(50)
+        .regex(/^[a-z0-9_-]+$/)
+    )
+    .min(1, "Pilih minimal 1 target role penerima survey."),
 });
 
 export type SurveyFormValues = z.infer<typeof surveyFormSchema>;

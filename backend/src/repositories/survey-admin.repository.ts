@@ -29,6 +29,7 @@ export interface SurveyFormDto {
   sectionCount: number;
   questionCount: number;
   responseCount: number;
+  targetRoles: string[];
   sections: SurveyFormSectionRefDto[];
   createdAt: string;
 }
@@ -201,6 +202,11 @@ interface SurveyFormSectionRow extends RowDataPacket {
   question_count: number;
 }
 
+interface SurveyFormRoleRow extends RowDataPacket {
+  survey_id: number;
+  role_code: string;
+}
+
 interface CategoryRow extends RowDataPacket {
   id: number;
   name: string;
@@ -299,7 +305,8 @@ function normalizeSemester(val: string | null | undefined): SurveySemester | nul
 
 function mapSurveyFormRow(
   row: SurveyFormRow,
-  sections: SurveyFormSectionRefDto[] = []
+  sections: SurveyFormSectionRefDto[] = [],
+  targetRoles: string[] = []
 ): SurveyFormDto {
   return {
     id: row.id,
@@ -314,6 +321,7 @@ function mapSurveyFormRow(
     sectionCount: Number(row.section_count || 0),
     questionCount: Number(row.question_count || 0),
     responseCount: Number(row.response_count || 0),
+    targetRoles,
     sections,
     createdAt: toIso(row.created_at) ?? "",
   };
@@ -341,24 +349,33 @@ async function attachSectionsToSurveyForms(
   const surveyIds = rows.map((r) => r.id);
   const placeholders = surveyIds.map(() => "?").join(", ");
 
-  const [secRows] = await dbPool.execute<SurveyFormSectionRow[]>(
-    `SELECT
-       sfs.survey_id,
-       sfs.category_id,
-       c.name AS category_name,
-       sfs.sort_order,
-       c.is_krs_loop,
-       (SELECT COUNT(*) FROM survey_questions q WHERE q.category_id = c.id AND q.is_active = 1) AS question_count
-     FROM survey_form_sections sfs
-     INNER JOIN survey_categories c ON c.id = sfs.category_id
-     WHERE sfs.survey_id IN (${placeholders})
-     ORDER BY sfs.sort_order ASC, sfs.id ASC`,
-    surveyIds
-  );
+  const [[secRows], [roleRows]] = await Promise.all([
+    dbPool.execute<SurveyFormSectionRow[]>(
+      `SELECT
+         sfs.survey_id,
+         sfs.category_id,
+         c.name AS category_name,
+         sfs.sort_order,
+         c.is_krs_loop,
+         (SELECT COUNT(*) FROM survey_questions q WHERE q.category_id = c.id AND q.is_active = 1) AS question_count
+       FROM survey_form_sections sfs
+       INNER JOIN survey_categories c ON c.id = sfs.category_id
+       WHERE sfs.survey_id IN (${placeholders})
+       ORDER BY sfs.sort_order ASC, sfs.id ASC`,
+      surveyIds
+    ),
+    dbPool.execute<SurveyFormRoleRow[]>(
+      `SELECT survey_id, role_code
+       FROM survey_form_roles
+       WHERE survey_id IN (${placeholders})
+       ORDER BY role_code ASC`,
+      surveyIds
+    ),
+  ]);
 
-  const map = new Map<number, SurveyFormSectionRefDto[]>();
+  const secMap = new Map<number, SurveyFormSectionRefDto[]>();
   for (const s of secRows) {
-    const list = map.get(s.survey_id) ?? [];
+    const list = secMap.get(s.survey_id) ?? [];
     list.push({
       categoryId: s.category_id,
       name: s.category_name,
@@ -366,10 +383,19 @@ async function attachSectionsToSurveyForms(
       questionCount: Number(s.question_count || 0),
       isKrsLoop: s.is_krs_loop === 1,
     });
-    map.set(s.survey_id, list);
+    secMap.set(s.survey_id, list);
   }
 
-  return rows.map((r) => mapSurveyFormRow(r, map.get(r.id) ?? []));
+  const roleMap = new Map<number, string[]>();
+  for (const r of roleRows) {
+    const list = roleMap.get(r.survey_id) ?? [];
+    list.push(r.role_code);
+    roleMap.set(r.survey_id, list);
+  }
+
+  return rows.map((r) =>
+    mapSurveyFormRow(r, secMap.get(r.id) ?? [], roleMap.get(r.id) ?? [])
+  );
 }
 
 export async function listSurveyForms(): Promise<SurveyFormDto[]> {
@@ -432,6 +458,7 @@ export async function createSurveyForm(
   input: SurveyFormInput
 ): Promise<SurveyFormDto> {
   const uniqueSectionIds = Array.from(new Set(input.sectionIds ?? []));
+  const uniqueTargetRoles = Array.from(new Set(input.targetRoles ?? []));
   const conn = await dbPool.getConnection();
   try {
     await conn.beginTransaction();
@@ -459,6 +486,14 @@ export async function createSurveyForm(
       );
     }
 
+    for (const roleCode of uniqueTargetRoles) {
+      await conn.execute(
+        `INSERT INTO survey_form_roles (survey_id, role_code)
+         VALUES (?, ?)`,
+        [surveyId, roleCode]
+      );
+    }
+
     await conn.commit();
     const created = await findSurveyFormById(surveyId);
     if (!created) throw new Error("Gagal membaca survey yang baru dibuat.");
@@ -476,6 +511,7 @@ export async function updateSurveyForm(
   input: SurveyFormInput
 ): Promise<SurveyFormDto | null> {
   const uniqueSectionIds = Array.from(new Set(input.sectionIds ?? []));
+  const uniqueTargetRoles = Array.from(new Set(input.targetRoles ?? []));
   const conn = await dbPool.getConnection();
   try {
     await conn.beginTransaction();
@@ -508,6 +544,17 @@ export async function updateSurveyForm(
         `INSERT INTO survey_form_sections (survey_id, category_id, sort_order)
          VALUES (?, ?, ?)`,
         [id, uniqueSectionIds[idx], idx + 1]
+      );
+    }
+
+    await conn.execute("DELETE FROM survey_form_roles WHERE survey_id = ?", [
+      id,
+    ]);
+    for (const roleCode of uniqueTargetRoles) {
+      await conn.execute(
+        `INSERT INTO survey_form_roles (survey_id, role_code)
+         VALUES (?, ?)`,
+        [id, roleCode]
       );
     }
 
